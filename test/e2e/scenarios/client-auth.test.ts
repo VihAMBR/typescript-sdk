@@ -444,12 +444,15 @@ verifies('client-auth:403-scope-upgrade', async (_args: TestArgs) => {
 
     try {
         const connectPromise = refreshClient.connect(refreshTransport);
-        await expect(connectPromise).rejects.toBeInstanceOf(SdkError);
-        await expect(connectPromise).rejects.toThrow(/403 after trying upscoping/);
+        // With the fix: step-up skips the refresh path and redirects for new consent instead of
+        // refreshing to the same insufficient scope and dead-ending with a 403 error.
+        await expect(connectPromise).rejects.toBeInstanceOf(UnauthorizedError);
 
-        expect(refreshAs.tokenCalls).toHaveLength(1);
-        expect(defined(refreshAs.tokenCalls[0], 'token call').body.get('grant_type')).toBe('refresh_token');
-        expect(refreshMcpRequests).toHaveLength(2);
+        expect(refreshAs.tokenCalls).toHaveLength(0); // No refresh call — refresh path is bypassed
+        expect(refreshProvider.redirectedTo).toHaveLength(1); // User redirected to re-authorize
+        const upgradeRedirect = defined(refreshProvider.redirectedTo[0], 'authorization redirect URL');
+        expect(upgradeRedirect.searchParams.get('scope')).toBe(UPGRADED_SCOPE);
+        expect(refreshMcpRequests).toHaveLength(1); // Only the initial 403 request, no retry
     } finally {
         await refreshClient.close();
     }

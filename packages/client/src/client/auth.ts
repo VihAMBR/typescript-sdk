@@ -761,8 +761,11 @@ async function authInternal(
 
     const tokens = await provider.tokens();
 
-    // Handle token refresh or new authorization
-    if (tokens?.refresh_token) {
+    // Handle token refresh or new authorization.
+    // Skip refresh when an explicit scope is requested (step-up 403): the AS would return a token
+    // with the original insufficient scope, causing an immediate second 403. Instead, fall through
+    // to startAuthorization so the user can consent to the broader scope.
+    if (!scope && tokens?.refresh_token) {
         try {
             // Attempt to refresh the token
             const newTokens = await refreshAuthorization(authorizationServerUrl, {
